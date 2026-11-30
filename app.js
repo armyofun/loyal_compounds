@@ -1146,7 +1146,11 @@ function cvShowOrder() {
           <p style="margin-bottom:8px"><strong>📝 ORDER FORM EDITS:</strong> You may edit your order form to ADD additional items, but you CANNOT remove items once your order has been submitted.</p>
           <p style="margin-bottom:8px"><strong>❤️ PLEASE ORDER RESPONSIBLY!</strong></p>
           <p style="margin-bottom:8px">Make sure you review your entire order, understand the shipping risks, and agree to these terms before submitting payment.</p>
-          <p>By placing your order, you acknowledge and accept these policies.</p>
+          <p style="margin-bottom:10px">By placing your order, you acknowledge and accept these policies.</p>
+          <label style="display:flex;align-items:flex-start;gap:8px;font-weight:600;cursor:pointer">
+            <input type="checkbox" id="cv-agree" style="width:auto;margin:3px 0 0">
+            <span>I have read and agree to these order policies.</span>
+          </label>
         </div>
         <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn btn-primary" style="flex:1;min-width:160px" onclick="cvSendOrder('whatsapp')">📲 Send via WhatsApp</button>
@@ -1218,7 +1222,8 @@ function cvRenderCart() {
 
 function cvSendOrder(channel) {
   if (!_cvCart.length) { alert('Please add at least one item to your order.'); return; }
-  const name  = document.getElementById('cv-ship-name')?.value.trim() || '';
+  if (!document.getElementById('cv-agree')?.checked) { alert('Please read and agree to the order policies before sending.'); return; }
+  const name  =document.getElementById('cv-ship-name')?.value.trim() || '';
   const addr  = document.getElementById('cv-ship-addr')?.value.trim() || '';
   const city  = document.getElementById('cv-ship-city')?.value.trim() || '';
   const state = document.getElementById('cv-ship-state')?.value.trim() || '';
