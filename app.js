@@ -1141,12 +1141,12 @@ function cvShowOrder() {
         <div id="cv-disclaimers" style="margin-top:16px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:14px;font-size:13px;line-height:1.5;color:#78350f">
           <div style="font-weight:700;font-size:14px;margin-bottom:10px">Order Policies &amp; Disclaimers</div>
           <p style="margin-bottom:8px"><strong>🚫 NO REFUNDS OR CANCELLATIONS:</strong> Once your order has been placed and payment has been submitted, all sales are FINAL. No refunds, cancellations, or removal of items will be permitted.</p>
-          <p style="margin-bottom:8px"><strong>📦 SHIPPING &amp; LIABILITY:</strong> The host is not responsible for damaged, lost, stolen, or delayed packages once they have been handed over to the shipping carrier. Once your package leaves the host's possession, responsibility for shipping-related issues transfers to the carrier.</p>
+          <p style="margin-bottom:8px"><strong>📦 SHIPPING &amp; LIABILITY:</strong> We are not responsible for damaged, lost, stolen, or delayed packages once they have been handed over to the shipping carrier. Once your package leaves our possession, responsibility for shipping-related issues transfers to the carrier.</p>
           <p style="margin-bottom:8px"><strong>🛡️ ADDITIONAL INSURANCE:</strong> Additional shipping insurance is available for purchase and is highly recommended to help protect your order against loss, theft, or damage during transit.</p>
           <p style="margin-bottom:8px"><strong>📝 ORDER FORM EDITS:</strong> You may edit your order form to ADD additional items, but you CANNOT remove items once your order has been submitted.</p>
           <p style="margin-bottom:8px"><strong>❤️ PLEASE ORDER RESPONSIBLY!</strong></p>
           <p style="margin-bottom:8px">Make sure you review your entire order, understand the shipping risks, and agree to these terms before submitting payment.</p>
-          <p>By placing your order, you acknowledge and accept these group buy policies.</p>
+          <p>By placing your order, you acknowledge and accept these policies.</p>
         </div>
         <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn btn-primary" style="flex:1;min-width:160px" onclick="cvSendOrder('whatsapp')">📲 Send via WhatsApp</button>
