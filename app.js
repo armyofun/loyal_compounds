@@ -1160,20 +1160,16 @@ let _cvSort = { col: 'name', dir: 1 };
 let _cvFilter = '';
 let _cvCart = [];
 
-// Categories the customer screen shows. ?category=oils,orals (comma-separated, case-insensitive)
-// overrides everything. Otherwise the page's window.CUSTOMER_CATEGORIES applies (set by
-// oils-orals.html), and failing that, Peptides (index.html).
-function cvCategoriesFromURL() {
-  const raw = new URLSearchParams(window.location.search).get('category') || '';
-  const list = raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  if (list.length) return list;
-  const pageDefault = (window.CUSTOMER_CATEGORIES || ['Peptides']).map(s => String(s).trim().toLowerCase());
-  return pageDefault;
+// Categories the customer screen shows. Each page sets window.CUSTOMER_CATEGORIES (order-2.html
+// sets Oils and Orals). Pages that don't set it, such as index.html, show Peptides.
+// Kept out of the URL so product types are not visible there.
+function cvCategories() {
+  return (window.CUSTOMER_CATEGORIES || ['Peptides']).map(s => String(s).trim().toLowerCase());
 }
 
-// Products whose category matches the URL's categories (case- and whitespace-insensitive)
+// Products whose category matches the page's categories (case- and whitespace-insensitive)
 function cvProductsInView() {
-  const cats = cvCategoriesFromURL();
+  const cats = cvCategories();
   return DB.products().filter(p => cats.includes((p.category || '').trim().toLowerCase()));
 }
 
