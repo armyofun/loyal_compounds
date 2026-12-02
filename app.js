@@ -1160,11 +1160,25 @@ let _cvSort = { col: 'name', dir: 1 };
 let _cvFilter = '';
 let _cvCart = [];
 
+// Categories the customer screen shows, from the URL: ?category=oils,orals (comma-separated,
+// case-insensitive). Defaults to Peptides when the parameter is missing or empty.
+function cvCategoriesFromURL() {
+  const raw = new URLSearchParams(window.location.search).get('category') || '';
+  const list = raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  return list.length ? list : ['peptides'];
+}
+
+// Products whose category matches the URL's categories (case- and whitespace-insensitive)
+function cvProductsInView() {
+  const cats = cvCategoriesFromURL();
+  return DB.products().filter(p => cats.includes((p.category || '').trim().toLowerCase()));
+}
+
 function cvShowOrder() {
   const existing = document.getElementById('cv-order-modal');
   if (existing) { existing.remove(); return; }
   _cvCart = [];
-  const peptides = DB.products().filter(p => p.category === 'Peptides' && p.qty > 0);
+  const peptides = cvProductsInView().filter(p => p.qty > 0);
   document.body.insertAdjacentHTML('beforeend', `
     <div id="cv-order-modal" style="position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:1000;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow-y:auto">
       <div style="background:var(--bg);border-radius:12px;width:100%;max-width:560px;padding:24px;margin:auto">
@@ -1363,7 +1377,7 @@ function cvSortBy(col) {
 }
 
 function renderCustomerTable() {
-  let products = DB.products().filter(p => p.category === 'Peptides');
+  let products = cvProductsInView();
   if (_cvFilter) {
     const q = _cvFilter.toLowerCase();
     products = products.filter(p => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
