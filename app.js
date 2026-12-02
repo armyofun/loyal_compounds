@@ -12,7 +12,7 @@ const ADMIN_TO_STORE_STATUS = { pending:'awaiting_payment', confirmed:'paid', sh
 function storeOrderToAdmin(r, idx) {
   const addr = [r.address1, r.address2, `${r.city}, ${r.state} ${r.zip}`].filter(Boolean).join(', ');
   return {
-    id: 900000 + idx + 1,          // numeric id for this page session only; real key is _store
+    id: -(idx + 1),                // negative so it never collides with legacy ids (nextId) or the orders table; real key is _store
     _store: r.id,
     _storeStatus: r.status,
     ref: r.order_number,
@@ -21,7 +21,7 @@ function storeOrderToAdmin(r, idx) {
     date: (r.created_at || '').slice(0, 10),
     status: STORE_TO_ADMIN_STATUS[r.status] || 'pending',
     notes: `${addr} · Payment: ${r.payment_method} · Shipping $${fmt(r.shipping)}${r.customer_note ? ' · Note: ' + r.customer_note : ''}`,
-    items: (r.items || []).map(i => ({ name: i.name, sku: i.sku, qty: i.qty, price: i.price })),
+    items: (r.items || []).map(i => ({ name: i.name, sku: i.sku, qty: Number(i.qty) || 0, price: Number(i.price) || 0 })),
   };
 }
 
@@ -30,7 +30,8 @@ const DB = {
   products() { return this._p; },
   transactions() { return this._t; },
   orders() { return [...this._o, ...this._so]; },
-  nextId(arr) { return arr.length ? Math.max(...arr.map(x => x.id)) + 1 : 1; },
+  // Floor at 0 so the negative ids of storefront orders never produce a 0 (falsy) row id
+  nextId(arr) { return Math.max(0, ...arr.map(x => x.id)) + 1; },
 
   async load() {
     const { data: { session } } = await _sb.auth.getSession();
@@ -54,7 +55,8 @@ const DB = {
     } else {
       this._p = p.data || []; this._t = t.data || []; this._o = o.data || [];
     }
-    this._so = (s.data || []).map(storeOrderToAdmin);
+    // LC-#### rows are from an older system and are not shown (their items have no prices)
+    this._so = (s.data || []).filter(r => !/^LC-/.test(r.order_number || '')).map(storeOrderToAdmin);
   },
 
   // Status-only update for a storefront order (admin UI cannot edit or delete these)
@@ -982,9 +984,13 @@ function saveOrder(id) {
 }
 
 function deleteOrder(id) {
-  if (DB.orders().find(x => x.id === id)?._store) { alert('Storefront orders cannot be deleted here. Set the status to archived instead.'); return; }
+  const o = DB.orders().find(x => x.id === id);
+  if (o?._store) { alert('Storefront orders cannot be deleted here. Set the status to archived instead.'); return; }
   if (!confirm('Delete this order?')) return;
-  DB.saveOrders(DB.orders().filter(o => o.id !== id));
+  // Undo the order's stock effect first (e.g. a shipped customer order returns its items to stock)
+  const products = DB.products();
+  if (o && applyOrderStock(o, o.status, 'deleted', products)) DB.saveProducts(products);
+  DB.saveOrders(DB.orders().filter(x => x.id !== id));
   orders();
 }
 
