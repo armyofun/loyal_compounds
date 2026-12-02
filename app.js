@@ -1160,12 +1160,15 @@ let _cvSort = { col: 'name', dir: 1 };
 let _cvFilter = '';
 let _cvCart = [];
 
-// Categories the customer screen shows, from the URL: ?category=oils,orals (comma-separated,
-// case-insensitive). Defaults to Peptides when the parameter is missing or empty.
+// Categories the customer screen shows. ?category=oils,orals (comma-separated, case-insensitive)
+// overrides everything. Otherwise the page's window.CUSTOMER_CATEGORIES applies (set by
+// oils-orals.html), and failing that, Peptides (index.html).
 function cvCategoriesFromURL() {
   const raw = new URLSearchParams(window.location.search).get('category') || '';
   const list = raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  return list.length ? list : ['peptides'];
+  if (list.length) return list;
+  const pageDefault = (window.CUSTOMER_CATEGORIES || ['Peptides']).map(s => String(s).trim().toLowerCase());
+  return pageDefault;
 }
 
 // Products whose category matches the URL's categories (case- and whitespace-insensitive)
