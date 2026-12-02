@@ -21,7 +21,7 @@ function storeOrderToAdmin(r, idx) {
     date: (r.created_at || '').slice(0, 10),
     status: STORE_TO_ADMIN_STATUS[r.status] || 'pending',
     notes: `${addr} · Payment: ${r.payment_method} · Shipping $${fmt(r.shipping)}${r.customer_note ? ' · Note: ' + r.customer_note : ''}`,
-    items: (r.items || []).map(i => ({ name: i.name, sku: i.sku, qty: i.qty, price: i.price })),
+    items: (r.items || []).map(i => ({ name: i.name, sku: i.sku, qty: Number(i.qty) || 0, price: Number(i.price) || 0 })),
   };
 }
 
@@ -54,7 +54,8 @@ const DB = {
     } else {
       this._p = p.data || []; this._t = t.data || []; this._o = o.data || [];
     }
-    this._so = (s.data || []).map(storeOrderToAdmin);
+    // LC-#### rows are from an older system and are not shown (their items have no prices)
+    this._so = (s.data || []).filter(r => !/^LC-/.test(r.order_number || '')).map(storeOrderToAdmin);
   },
 
   // Status-only update for a storefront order (admin UI cannot edit or delete these)

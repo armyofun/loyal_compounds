@@ -194,7 +194,10 @@ def admin_tests(browser):
     page.add_init_script("""window.__seed = [{
         id: 1, order_number: 'W-TEST1', ship_name: 'Ada', address1: '9 Elm', city: 'Austin', state: 'TX',
         zip: '73301', payment_method: 'venmo', items: [{name:'BPC-157 10mg', sku:'BPC10', qty:1, price:40}],
-        subtotal: 40, shipping: 10, total: 50, status: 'awaiting_payment', created_at: '2026-12-01T10:00:00Z' }];""")
+        subtotal: 40, shipping: 10, total: 50, status: 'awaiting_payment', created_at: '2026-12-01T10:00:00Z' },
+      { id: 2, order_number: 'LC-1001', ship_name: 'Legacy', address1: '1 Old', city: 'X', state: 'XX', zip: '00000',
+        payment_method: 'venmo', items: [{ name: 'RETA10', sku: 'RETA10', qty: 1 }],
+        subtotal: 95, shipping: 9.5, total: 104.5, status: 'delivered', created_at: '2026-08-15T21:29:50Z' }];""")
     page.goto(APP.replace("index.html", "index.html?admin=1"))
     page.wait_for_selector("#login-email")
     page.fill("#login-email", "admin@test.dev")
@@ -206,6 +209,10 @@ def admin_tests(browser):
     page.click("#login-btn")
     page.wait_for_selector("#app", state="attached")
     page.wait_for_function("document.getElementById('login-screen') === null")
+    # Dashboard metrics must not show NaN, and LC- legacy rows must be hidden
+    dash = page.inner_text("#content")
+    check("dashboard shows no NaN values", "NaN" not in dash, dash[:300])
+    check("LC- legacy store rows are not loaded", page.evaluate("DB.orders().every(o => o.ref !== 'LC-1001')"))
     page.click("nav >> text=Orders")
     page.wait_for_timeout(300)
     body = page.inner_text("#content")
