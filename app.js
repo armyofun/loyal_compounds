@@ -4,22 +4,47 @@ const SUPA_KEY = 'sb_publishable_eWzoC-GXEEc_HBJbCvdQLQ_nMurzb_T';
 const _sb = window.supabase.createClient(SUPA_URL, SUPA_KEY);
 
 // ── Data Layer ───────────────────────────────────────────────────────────────
+// Storefront checkout writes to store_orders (anon insert only). Admins see those rows
+// in the Orders list; only their status can be changed here.
+const STORE_TO_ADMIN_STATUS = { awaiting_payment:'pending', paid:'confirmed', packed:'confirmed', shipped:'shipped', delivered:'delivered', cancelled:'archived', expired:'archived' };
+const ADMIN_TO_STORE_STATUS = { pending:'awaiting_payment', confirmed:'paid', shipped:'shipped', delivered:'delivered', archived:'cancelled' };
+
+function storeOrderToAdmin(r, idx) {
+  const addr = [r.address1, r.address2, `${r.city}, ${r.state} ${r.zip}`].filter(Boolean).join(', ');
+  return {
+    id: 900000 + idx + 1,          // numeric id for this page session only; real key is _store
+    _store: r.id,
+    _storeStatus: r.status,
+    ref: r.order_number,
+    type: 'customer',
+    party: r.ship_name,
+    date: (r.created_at || '').slice(0, 10),
+    status: STORE_TO_ADMIN_STATUS[r.status] || 'pending',
+    notes: `${addr} · Payment: ${r.payment_method} · Shipping $${fmt(r.shipping)}${r.customer_note ? ' · Note: ' + r.customer_note : ''}`,
+    items: (r.items || []).map(i => ({ name: i.name, sku: i.sku, qty: i.qty, price: i.price })),
+  };
+}
+
 const DB = {
-  _p: [], _t: [], _o: [],
+  _p: [], _t: [], _o: [], _so: [],
   products() { return this._p; },
   transactions() { return this._t; },
-  orders() { return this._o; },
+  orders() { return [...this._o, ...this._so]; },
   nextId(arr) { return arr.length ? Math.max(...arr.map(x => x.id)) + 1 : 1; },
 
   async load() {
-    const [p, t, o] = await Promise.all([
+    const { data: { session } } = await _sb.auth.getSession();
+    const [p, t, o, s] = await Promise.all([
       _sb.from('products').select('*').order('id'),
       _sb.from('transactions').select('*').order('id'),
       _sb.from('orders').select('*').order('id'),
+      // Only admins can read store_orders (RLS); customers skip it
+      session ? _sb.from('store_orders').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     ]);
     if (p.error) throw p.error;
     if (t.error) throw t.error;
     if (o.error) throw o.error;
+    if (s.error) throw s.error;
     // Only seed if ALL tables are empty (genuine first run, not data corruption)
     if (!p.data.length && !t.data.length && !o.data.length) {
       await _sb.from('products').insert(_P);
@@ -29,6 +54,22 @@ const DB = {
     } else {
       this._p = p.data || []; this._t = t.data || []; this._o = o.data || [];
     }
+    this._so = (s.data || []).map(storeOrderToAdmin);
+  },
+
+  // Status-only update for a storefront order (admin UI cannot edit or delete these)
+  _pushStoreStatus(storeId, status) {
+    this._writes = this._writes.then(async () => {
+      try {
+        const { error } = await _sb.from('store_orders').update({ status }).eq('id', storeId);
+        if (error) throw error;
+        this._failed.delete('store_orders');
+      } catch(e) {
+        console.error('Supabase store_orders error:', e);
+        this._failed.add('store_orders');
+        alert(`Could not update a store order's status. It was NOT saved.\n\n${e.message || e}`);
+      }
+    });
   },
 
   // Writes run one at a time; _writes lets Sync wait for them, _failed tracks tables that didn't save.
@@ -60,7 +101,19 @@ const DB = {
 
   saveProducts(v)     { this._push('products',     v, this._p); this._p = v; },
   saveTransactions(v) { this._push('transactions', v, this._t); this._t = v; },
-  saveOrders(v)       { this._push('orders',       v, this._o); this._o = v; },
+  saveOrders(v) {
+    const legacy = v.filter(o => !o._store);
+    const store  = v.filter(o => o._store);
+    this._push('orders', legacy, this._o);
+    this._o = legacy;
+    for (const o of store) {
+      // Only write when the admin-visible status was changed; unrelated saves must not rewrite store statuses
+      if (o.status === STORE_TO_ADMIN_STATUS[o._storeStatus]) continue;
+      const next = ADMIN_TO_STORE_STATUS[o.status];
+      if (next) { this._pushStoreStatus(o._store, next); o._storeStatus = next; }
+    }
+    this._so = store;
+  },
 };
 
 // ── Router ───────────────────────────────────────────────────────────────────
@@ -780,6 +833,7 @@ function editOrder(id) { orderForm(id); }
 function orderForm(id) {
   const ords = DB.orders();
   const o = id ? ords.find(x => x.id === id) : null;
+  if (o?._store) { alert('Storefront orders can only be changed by updating their status in the Orders list.'); return; }
   const today = todayISO();
   const products = DB.products();
   const productOpts = products.map(p => `<option value="${esc(p.sku)}" data-name="${esc(p.name)}" data-price="${p.price}">${esc(p.name)} (${esc(p.sku)})</option>`).join('');
@@ -928,6 +982,7 @@ function saveOrder(id) {
 }
 
 function deleteOrder(id) {
+  if (DB.orders().find(x => x.id === id)?._store) { alert('Storefront orders cannot be deleted here. Set the status to archived instead.'); return; }
   if (!confirm('Delete this order?')) return;
   DB.saveOrders(DB.orders().filter(o => o.id !== id));
   orders();
@@ -977,6 +1032,12 @@ async function submitLogin() {
     $('login-pass').value = '';
     $('login-pass').focus();
   } else {
+    // Data was loaded before sign-in (as a customer), so reload to get admin-level rows
+    try {
+      await DB.load();
+    } catch(e) {
+      alert('Signed in, but could not load data: ' + (e.message || e));
+    }
     document.getElementById('login-screen').remove();
     $('app').style.display = '';
     navigate('dashboard');
@@ -1127,6 +1188,13 @@ function cvShowOrder() {
               <input id="cv-ship-state" type="text" placeholder="State" style="width:72px">
               <input id="cv-ship-zip" type="text" placeholder="ZIP" style="width:88px">
             </div>
+            <select id="cv-pay" style="width:100%;box-sizing:border-box">
+              <option value="">Choose a payment method…</option>
+              <option value="venmo">Venmo</option>
+              <option value="paypal">PayPal</option>
+              <option value="zelle">Zelle</option>
+              <option value="crypto">Crypto</option>
+            </select>
           </div>
         </div>
         <div style="margin-top:16px;background:var(--bg-alt,#f8fafc);border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:14px">
@@ -1220,7 +1288,7 @@ function cvRenderCart() {
   `;
 }
 
-function cvSendOrder(channel) {
+async function cvSendOrder(channel) {
   if (!_cvCart.length) { alert('Please add at least one item to your order.'); return; }
   if (!document.getElementById('cv-agree')?.checked) { alert('Please read and agree to the order policies before sending.'); return; }
   const name  =document.getElementById('cv-ship-name')?.value.trim() || '';
@@ -1232,12 +1300,36 @@ function cvSendOrder(channel) {
     alert('Please fill in all shipping information before sending.');
     return;
   }
+  const payment = document.getElementById('cv-pay')?.value || '';
+  if (!payment) { alert('Please choose a payment method before sending.'); return; }
   const subtotal = _cvCart.reduce((s, i) => s + i.qty * i.price, 0);
   const shipping = SHIPPING_FEE;
   const total = subtotal + shipping;
+
+  // Save the order before opening the message, so the admin sees it and the customer gets a reference
+  const ref = 'W-' + Date.now().toString(36).toUpperCase();
+  const { error } = await _sb.from('store_orders').insert({
+    order_number: ref,
+    email: '',                       // not collected on this form; contact happens by text/WhatsApp
+    ship_name: name,
+    address1: addr,
+    city, state, zip,
+    payment_method: payment,
+    items: _cvCart.map(i => ({ name: i.name, sku: i.sku, qty: i.qty, price: i.price })),
+    subtotal, shipping, discount: 0, total,
+  });
+  if (error) {
+    console.error('store_orders insert error:', error);
+    alert('Sorry, we could not save your order. Please try again.\n\n' + (error.message || error));
+    return;
+  }
+
   const lines = _cvCart.map(i => `• ${i.name} x${i.qty}${i.price > 0 ? ' — $'+fmt(i.qty*i.price) : ''}`).join('\n');
   const msg = [
     "Hi! I'd like to place an order with Loyal Compounds.",
+    '',
+    `Order #: ${ref}`,
+    `Payment: ${payment}`,
     '',
     'ORDER:',
     lines,
@@ -1250,22 +1342,6 @@ function cvSendOrder(channel) {
     '',
     'Payment methods: Venmo, PayPal, Zelle, Crypto',
   ].join('\n');
-  // Save order to DB
-  const ords = DB.orders();
-  const ref = nextOrderRef('C');
-  const newOrder = {
-    id: DB.nextId(ords),
-    ref,
-    party: name,
-    type: 'customer',
-    date: new Date().toISOString().slice(0, 10),
-    status: 'confirmed',
-    notes: `${addr}, ${city}, ${state} ${zip}`,
-    items: _cvCart.map(i => ({ name: i.name, sku: i.sku, qty: i.qty, price: i.price })),
-  };
-  ords.push(newOrder);
-  DB.saveOrders(ords);
-
   const encoded = encodeURIComponent(msg);
   if (channel === 'whatsapp') {
     window.open(`https://wa.me/${SUPPORT_PHONE}?text=${encoded}`, '_blank');
