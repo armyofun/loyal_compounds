@@ -1410,6 +1410,17 @@ function renderCustomerTable() {
   if (thead) thead.innerHTML = `<tr>${th('Name','name')}${th('SKU','sku')}${th('Qty / On Order','qty')}${th('Status','status')}${th('Price','price')}</tr>`;
 }
 
+// Buttons to the category order pages. Shown only on the main page; pages that set
+// CUSTOMER_CATEGORIES are category pages themselves.
+function cvCategoryLinks() {
+  if (window.CUSTOMER_CATEGORIES) return '';
+  const link = (href, label) => `<a class="btn btn-outline" href="${href}" style="text-decoration:none">${label}</a>`;
+  return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+    ${link('order-2.html', 'Oils &amp; Orals')}
+    ${link('order-3.html', 'Pharma')}
+  </div>`;
+}
+
 function customerView() {
   document.getElementById('app').style.display = 'none';
   document.body.insertAdjacentHTML('beforeend', `
@@ -1423,6 +1434,7 @@ function customerView() {
 
       </header>
       <div style="padding:24px;max-width:900px;margin:0 auto;width:100%">
+        ${cvCategoryLinks()}
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px">
           <div>
             <h2 style="font-size:20px;font-weight:700">Available Inventory</h2>
