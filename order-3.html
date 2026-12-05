@@ -1,0 +1,66 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loyal Compounds</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="offline-banner">⚠ No internet connection — changes may not save until you reconnect</div>
+<div id="overlay"></div>
+<div id="app">
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div class="logo">
+      <div class="logo-inner">
+        <div id="sidebar-logo"></div>
+        <template id="logo-template">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 201" style="height:38px;width:auto">
+          <g transform="translate(-12,220) scale(0.1,-0.1)" fill="#000000" stroke="none">
+            <path d="M624 2172 c-98 -71 -193 -218 -218 -337 -45 -212 -45 -204 -5 -290 29 -61 31 -72 25 -138 -3 -40 -9 -106 -12 -147 -4 -44 -2 -98 5 -128 15 -70 63 -166 113 -225 35 -42 41 -58 50 -120 6 -40 16 -108 24 -151 7 -44 12 -81 10 -83 -7 -7 -49 103 -76 197 -15 52 -33 96 -39 98 -6 2 -11 -4 -11 -13 0 -9 -25 -74 -55 -144 -90 -211 -115 -303 -115 -428 l0 -73 274 0 274 0 -34 67 c-23 46 -34 82 -34 111 0 23 2 42 4 42 3 0 21 -9 40 -21 43 -25 126 -51 126 -40 0 5 -18 40 -41 79 -50 87 -55 129 -18 151 24 13 31 13 80 -9 74 -32 180 -33 266 -1 49 17 66 20 83 11 11 -6 20 -16 21 -23 4 -42 -7 -80 -37 -136 -19 -35 -32 -66 -30 -69 9 -8 86 20 124 46 l35 23 -5 -65 c-4 -43 -14 -80 -31 -110 l-26 -46 270 0 269 0 0 71 c0 39 -9 105 -20 147 -21 81 -64 207 -78 226 -8 11 -75 167 -86 200 -9 26 -15 17 -32 -51 -8 -32 -19 -75 -25 -96 -11 -46 -70 -172 -63 -137 12 65 34 228 34 254 0 19 20 59 57 114 31 46 65 109 75 140 22 67 23 192 3 277 -21 87 -19 118 16 201 20 47 29 85 26 102 -39 209 -75 303 -158 407 -52 66 -133 135 -157 135 -5 0 -15 -21 -21 -47 -14 -57 -58 -155 -72 -164 -6 -3 -27 -3 -48 2 -56 13 -135 11 -212 -7 -64 -14 -74 -14 -136 1 -70 18 -131 20 -217 10 l-51 -7 -26 54 c-14 29 -34 79 -43 111 -9 31 -20 57 -25 57 -4 0 -26 -13 -47 -28z m-22 -139 c-5 -10 -18 -40 -30 -66 -12 -26 -29 -74 -38 -105 -17 -60 -74 -140 -74 -104 0 30 29 131 49 170 18 34 87 122 96 122 3 0 1 -8 -3 -17z m1041 -40 c19 -27 44 -66 55 -88 23 -46 53 -151 45 -159 -10 -9 -61 64 -69 97 -3 18 -24 69 -45 115 -21 45 -34 82 -29 82 4 0 24 -21 43 -47z m-616 -90 c77 -16 85 -16 161 2 197 45 363 -25 491 -204 45 -63 52 -99 34 -163 -14 -45 -14 -65 -3 -151 13 -98 13 -100 -10 -145 -27 -51 -103 -113 -108 -89 -2 8 6 39 18 68 11 30 20 72 20 94 l0 40 -24 -36 c-14 -20 -48 -51 -75 -69 -46 -29 -51 -36 -51 -68 l0 -35 -35 36 c-47 49 -60 47 -34 -5 30 -59 59 -146 59 -177 0 -15 12 -67 26 -115 30 -106 26 -137 -22 -166 -55 -34 -73 -25 -287 141 -33 25 -34 67 -2 84 29 14 58 37 74 57 12 17 11 17 -18 12 -33 -7 -71 16 -71 42 0 23 21 26 36 5 30 -42 94 -13 94 43 0 99 -167 161 -287 107 -70 -32 -99 -98 -63 -144 25 -32 54 -35 77 -8 19 23 33 19 33 -9 0 -25 -35 -43 -67 -35 -40 10 -24 -16 35 -55 41 -27 52 -40 52 -61 0 -15 -6 -29 -12 -32 -7 -2 -60 -41 -117 -86 -115 -90 -140 -98 -190 -55 -36 30 -40 70 -17 163 8 31 17 80 21 110 7 55 38 154 53 175 15 19 22 46 12 46 -6 0 -28 -16 -50 -36 -22 -20 -38 -29 -34 -20 11 29 -5 61 -41 80 -20 11 -54 39 -75 63 l-40 43 0 -34 c0 -18 12 -59 26 -90 14 -31 24 -63 22 -72 -5 -25 -87 42 -117 95 -22 41 -23 45 -11 139 10 83 9 103 -4 141 -27 73 -21 102 35 186 65 96 165 174 254 196 53 13 148 10 232 -8z m168 -724 c5 -5 -26 -9 -83 -9 -51 0 -92 2 -92 5 0 22 152 26 175 4z m-26 -400 c47 -29 97 -77 88 -86 -9 -8 -253 -11 -261 -2 -12 12 5 35 56 72 58 43 71 44 117 16z"/>
+            <path d="M975 1643 c18 -44 16 -108 -4 -140 -18 -28 -26 -33 -61 -33 -26 0 -59 11 -95 31 -78 44 -160 38 -204 -15 -11 -13 -10 -17 5 -23 11 -3 34 -24 52 -45 42 -48 63 -59 126 -67 43 -5 52 -10 54 -28 2 -13 7 -23 12 -23 19 0 169 133 180 160 19 46 8 123 -24 165 -28 37 -53 48 -41 18z m-230 -189 c13 -21 22 -24 45 -19 34 7 49 -10 21 -24 -44 -24 -101 4 -101 49 0 27 14 25 35 -6z"/>
+            <path d="M1196 1622 c-48 -77 -42 -159 17 -206 17 -15 39 -32 47 -39 107 -90 124 -99 113 -58 -5 19 19 31 64 31 39 0 92 32 118 72 16 24 33 38 47 38 21 0 21 0 2 21 -50 55 -123 64 -194 23 -90 -53 -136 -50 -166 7 -12 24 -15 48 -11 91 3 32 1 58 -4 58 -5 0 -19 -17 -33 -38z m314 -157 c0 -19 -28 -57 -46 -61 -29 -7 -61 3 -68 22 -5 12 1 14 28 8 28 -5 37 -2 48 15 11 18 38 30 38 16z"/>
+          </g>
+        </svg>
+        </template>
+        <div class="logo-text">
+          <div class="t1">LOYAL</div>
+          <div class="t2">Compounds</div>
+        </div>
+      </div>
+    </div>
+    <nav>
+      <a class="active" data-view="dashboard"><span class="icon">📊</span> Dashboard</a>
+      <a data-view="inventory"><span class="icon">📦</span> Inventory</a>
+      <a data-view="transactions"><span class="icon">🔄</span> Transactions</a>
+      <a data-view="orders"><span class="icon">🛒</span> Orders</a>
+      <a data-view="settings"><span class="icon">⚙️</span> Settings</a>
+    </nav>
+  </aside>
+
+  <!-- Main -->
+  <div id="main">
+    <div id="topbar">
+      <button id="menu-btn" onclick="toggleMenu()">☰</button>
+      <h1 id="page-title">Dashboard</h1>
+      <div style="display:flex;align-items:center;gap:14px">
+        <span id="topbar-user" style="font-size:13px;color:var(--text-muted)"></span>
+        <button class="btn btn-outline btn-sm" id="sync-btn" onclick="syncData()" title="Reload data from server">⟳ Sync</button>
+        <button class="btn btn-outline btn-sm" onclick="logout()">Sign Out</button>
+        <div id="topbar-actions"></div>
+      </div>
+    </div>
+    <div id="content"></div>
+  </div>
+</div>
+
+<!-- Modal container -->
+<div id="modal-container"></div>
+
+<script>window.CUSTOMER_CATEGORIES = ['Pharma'];</script>
+<script src="seed-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
