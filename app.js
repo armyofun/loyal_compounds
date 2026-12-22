@@ -1311,27 +1311,21 @@ async function cvSendOrder(channel) {
   }
   const payment = document.getElementById('cv-pay')?.value || '';
   if (!payment) { alert('Please choose a payment method before sending.'); return; }
-  const subtotal = _cvCart.reduce((s, i) => s + i.qty * i.price, 0);
-  const shipping = SHIPPING_FEE;
-  const total = subtotal + shipping;
-
-  // Save the order before opening the message, so the admin sees it and the customer gets a reference
-  const ref = 'W-' + Date.now().toString(36).toUpperCase();
-  const { error } = await _sb.from('store_orders').insert({
-    order_number: ref,
-    email: '',                       // not collected on this form; contact happens by text/WhatsApp
-    ship_name: name,
-    address1: addr,
-    city, state, zip,
+  // Save the order on the server before opening the message, so the admin sees it and the customer gets a reference.
+  // create-order re-prices every line from the database, checks stock and adds the flat shipping fee.
+  const { data, error } = await _sb.functions.invoke('create-order', { body: {
     payment_method: payment,
-    items: _cvCart.map(i => ({ name: i.name, sku: i.sku, qty: i.qty, price: i.price })),
-    subtotal, shipping, discount: 0, total,
-  });
-  if (error) {
-    console.error('store_orders insert error:', error);
-    alert('Sorry, we could not save your order. Please try again.\n\n' + (error.message || error));
+    ship: { name, address1: addr, city, state, zip },
+    items: _cvCart.map(i => ({ sku: i.sku, qty: i.qty })),
+  } });
+  if (error || !data?.order_number) {
+    let reason = error?.message || 'Unknown error';
+    try { reason = (await error.context.json()).error || reason; } catch {}   // server's message, e.g. "Insufficient stock for X"
+    console.error('create-order error:', error);
+    alert('Sorry, we could not save your order. Please try again.\n\n' + reason);
     return;
   }
+  const { order_number: ref, subtotal, shipping, total } = data;
 
   const lines = _cvCart.map(i => `• ${i.name} x${i.qty}${i.price > 0 ? ' — $'+fmt(i.qty*i.price) : ''}`).join('\n');
   const msg = [
