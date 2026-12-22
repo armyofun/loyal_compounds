@@ -3,7 +3,7 @@ End-to-end checks for the storefront -> store_orders -> admin flow in app.js.
 Supabase is replaced by an in-memory stub injected via route interception, so
 no real database rows are written.
 """
-import json, sys, pathlib
+import json, sys, pathlib, urllib.parse
 from playwright.sync_api import sync_playwright
 
 APP = pathlib.Path("/home/droid/projects/loyal_compounds/index.html").as_uri()
@@ -66,7 +66,30 @@ STUB = r"""
     }
   }
 
+  // Stand-in for the create-order edge function: prices come from the products table, shipping is flat $10.
+  let seq = 1000;
+  const functions = {
+    invoke: async (name, { body }) => {
+      state.calls.push({ op: 'invoke', table: 'fn:' + name, payload: body });
+      if (state.failInsert) {
+        const resp = new Response(JSON.stringify({ error: 'Insufficient stock for BPC-157 10mg' }), { status: 400 });
+        return { data: null, error: { message: 'Edge Function returned a non-2xx status code', context: resp } };
+      }
+      const lines = body.items.map(i => {
+        const p = state.tables.products.find(x => x.sku === i.sku);
+        return { product_id: p.id, sku: p.sku, name: p.name, format: 'vial', unit_price: p.price, price: p.price, qty: i.qty, vials: i.qty };
+      });
+      const subtotal = lines.reduce((a, l) => a + l.price * l.qty, 0);
+      const order_number = 'W-' + (++seq);
+      state.tables.store_orders.push({ id: 'u' + seq, order_number, status: 'awaiting_payment', created_at: new Date().toISOString(),
+        email: '', ship_name: body.ship.name, address1: body.ship.address1, city: body.ship.city, state: body.ship.state,
+        zip: body.ship.zip, payment_method: body.payment_method, items: lines, subtotal, shipping: 10, total: subtotal + 10 });
+      return { data: { order_number, subtotal, discount: 0, shipping: 10, total: subtotal + 10 }, error: null };
+    },
+  };
+
   const client = {
+    functions,
     from: (t) => new Q(t),
     auth: {
       getSession: async () => ({ data: { session: state.session } }),
@@ -130,8 +153,8 @@ def customer_tests(browser):
     page.wait_for_timeout(300)
     check("rejects send without policy agreement",
           any("agree" in d for d in dialogs), dialogs)
-    check("no store_orders write when not agreed",
-          not any(c["table"] == "store_orders" for c in page.evaluate("window.__stub.calls")))
+    check("no order saved when not agreed",
+          not any(c["table"] == "fn:create-order" for c in page.evaluate("window.__stub.calls")))
 
     # 2. Missing payment method is rejected before any write
     dialogs.clear()
@@ -141,19 +164,21 @@ def customer_tests(browser):
     page.wait_for_timeout(300)
     check("rejects send without payment method",
           any("payment method" in d for d in dialogs), dialogs)
-    check("no store_orders write without payment method",
-          not any(c["table"] == "store_orders" for c in page.evaluate("window.__stub.calls")))
+    check("no order saved without payment method",
+          not any(c["table"] == "fn:create-order" for c in page.evaluate("window.__stub.calls")))
 
-    # 3. Insert failure: alert, no WhatsApp window opened
+    # 3. create-order failure: alert shows the server's reason, no WhatsApp window opened
     dialogs.clear()
     page.evaluate("window.__stub.failInsert = true")
     page.select_option("#cv-pay", "zelle")
     page.click("text=Send via WhatsApp")
     page.wait_for_timeout(400)
     opened = page.evaluate("window.__opened")
-    check("alerts when store_orders insert fails",
+    check("alerts when create-order fails",
           any("could not save your order" in d for d in dialogs), dialogs)
-    check("does not open WhatsApp when insert fails", len(opened) == 0, opened)
+    check("alert includes the server's reason",
+          any("Insufficient stock for BPC-157 10mg" in d for d in dialogs), dialogs)
+    check("does not open WhatsApp when create-order fails", len(opened) == 0, opened)
     page.evaluate("window.__stub.failInsert = false")
 
     # 4. Success path: row written with expected shape, message carries the ref
@@ -162,23 +187,26 @@ def customer_tests(browser):
     page.click("text=Send via WhatsApp")
     page.wait_for_timeout(400)
     stub = page.evaluate("window.__stub")
-    inserts = [c for c in stub["calls"] if c["table"] == "store_orders" and c["op"] == "insert"]
-    check("exactly one store_orders insert on success", len(inserts) == 1, len(inserts))
-    if inserts:
-        pl = inserts[0]["payload"]
-        row = pl[0] if isinstance(pl, list) else pl
-        check("insert has W- order number", str(row.get("order_number", "")).startswith("W-"), row)
-        check("insert records payment method", row.get("payment_method") == "zelle", row)
-        check("insert totals: subtotal 80, shipping 10, total 90",
-              (row.get("subtotal"), row.get("shipping"), row.get("total")) == (80, 10, 90), row)
-        check("insert carries items", len(row.get("items", [])) == 1 and row["items"][0]["qty"] == 2, row)
-        check("insert carries address", row.get("city") == "Springfield" and row.get("zip") == "62701", row)
+    invokes = [c for c in stub["calls"] if c["table"] == "fn:create-order"]
+    check("exactly one create-order call on success", len(invokes) == 1, len(invokes))
+    if invokes:
+        body = invokes[0]["payload"]
+        check("sends payment method", body.get("payment_method") == "zelle", body)
+        check("sends items as sku+qty only (no browser prices)",
+              body.get("items") == [{"sku": "BPC10", "qty": 2}], body)
+        check("sends address", body["ship"].get("city") == "Springfield" and body["ship"].get("zip") == "62701", body)
+        check("sends no email (optional)", "email" not in body, body)
+    check("no direct store_orders insert from the browser",
+          not any(c["table"] == "store_orders" and c["op"] == "insert" for c in stub["calls"]))
     opened = page.evaluate("window.__opened")
-    check("opens WhatsApp after successful insert", len(opened) == 1 and "wa.me" in opened[0], opened)
+    check("opens WhatsApp after successful save", len(opened) == 1 and "wa.me" in opened[0], opened)
     if opened:
         check("WhatsApp message includes order # and payment",
               "Order %23" in opened[0] or "Order #" in opened[0] or "Order%20%23" in opened[0] or "Order" in opened[0]
               and "Payment" in opened[0], opened[0][:200])
+        msg = urllib.parse.unquote(opened[0])
+        check("WhatsApp message uses the server's W- ref and total",
+              "Order #: W-" in msg and "Total: $90" in msg, msg[:300])
     check("no uncaught page errors", not any(d.startswith("PAGEERROR") for d in dialogs), dialogs)
     ctx.close()
 
